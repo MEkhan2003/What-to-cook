@@ -1,0 +1,194 @@
+import { Box, Flex, useToast, Button, Heading, SimpleGrid, Badge, Card, CardBody, CardFooter, CardHeader, Divider, Stat, StatLabel, StatNumber, StatHelpText, Alert, AlertIcon, AlertTitle, AlertDescription, HStack } from '@chakra-ui/react';
+import { DietPlanProvider } from '../context/DietPlanContext';
+import DietPlannerSelector from '../components/DietPlannerSelector';
+import DiseaseList from '../components/DiseaseList';
+import DietPlanDisplay from '../components/DietPlanDisplay';
+import NormalPlannerForm from '../components/NormalPlannerForm';
+import { useDietPlan } from '../context/DietPlanContext';
+import { FaPlus } from 'react-icons/fa';
+import { Link as RouterLink } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+
+const PlannerContent = () => {
+  const { planType, selectedDisease } = useDietPlan();
+
+  // Show normal planner form if normal type is selected
+  if (planType === 'normal') {
+    return <NormalPlannerForm />;
+  }
+
+  // Show disease list if disease type is selected but no disease is selected
+  if (planType === 'disease' && !selectedDisease) {
+    return <DiseaseList />;
+  }
+
+  // Show disease plan if a disease is selected
+  if (planType === 'disease' && selectedDisease) {
+    return <DietPlanDisplay />;
+  }
+
+  // Default to plan type selector
+  return <DietPlannerSelector />;
+};
+
+const DietPlan = () => {
+  const [loading, setLoading] = useState(true);
+  const [dietPlans, setDietPlans] = useState([]);
+  const toast = useToast();
+
+  // Load saved diet plans from localStorage
+  useEffect(() => {
+    setLoading(true);
+    try {
+      const savedPlans = localStorage.getItem('diet-plans');
+      if (savedPlans) {
+        setDietPlans(JSON.parse(savedPlans));
+      }
+    } catch (error) {
+      console.error('Error loading diet plans:', error);
+      toast({
+        title: 'Error loading diet plans',
+        status: 'error',
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  // Helper function to get total calories for a plan
+  const getTotalCalories = (plan) => {
+    let total = 0;
+    if (plan.weeklyPlan) {
+      for (const day of plan.weeklyPlan) {
+        for (const meal of day.meals) {
+          total += meal.calories || 0;
+        }
+      }
+      return Math.round(total / 7); // Daily average
+    }
+    return 0;
+  };
+
+  // Helper function to delete a plan
+  const deletePlan = (id) => {
+    const updatedPlans = dietPlans.filter(plan => plan.id !== id);
+    setDietPlans(updatedPlans);
+    localStorage.setItem('diet-plans', JSON.stringify(updatedPlans));
+    toast({
+      title: 'Diet plan deleted',
+      status: 'success',
+      duration: 3000,
+      isClosable: true,
+    });
+  };
+
+  return (
+    <DietPlanProvider>
+      <Box minH="100vh" py={8}>
+        <Flex direction="column" maxW="1200px" mx="auto">
+          <Box mb={8}>
+            <Flex justify="space-between" align="center" mb={6}>
+              <Heading size="xl">Diet Planner</Heading>
+              <Button
+                as={RouterLink}
+                to="/diet-plan/create"
+                colorScheme="teal"
+                leftIcon={<FaPlus />}
+                size="md"
+              >
+                Create New Plan
+              </Button>
+            </Flex>
+          </Box>
+
+          {/* Show either the planner content or saved plans list */}
+          <Box>
+            {loading ? (
+              <Alert
+                status="info"
+                variant="subtle"
+                flexDirection="column"
+                alignItems="center"
+                justifyContent="center"
+                textAlign="center"
+                height="200px"
+              >
+                <AlertIcon boxSize="40px" mr={0} />
+                <AlertTitle mt={4} mb={1} fontSize="lg">
+                  Loading...
+                </AlertTitle>
+              </Alert>
+            ) : (
+              <>
+                <PlannerContent />
+                {dietPlans.length > 0 && (
+                  <Box mt={8}>
+                    <Heading size="lg" mb={4}>Saved Plans</Heading>
+                    <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
+                      {dietPlans.map((plan) => (
+                        <Card key={plan.id} borderWidth="1px" borderRadius="lg" overflow="hidden">
+                          <CardHeader bg="teal.50" pb={2}>
+                            <Heading size="md">{plan.name || 'Diet Plan'}</Heading>
+                            {plan.goal && (
+                              <HStack mt={2}>
+                                <Badge colorScheme="teal">{plan.goal}</Badge>
+                                {plan.activityLevel && (
+                                  <Badge colorScheme="purple">{plan.activityLevel}</Badge>
+                                )}
+                              </HStack>
+                            )}
+                          </CardHeader>
+                          <CardBody>
+                            {plan.age && plan.weight && (
+                              <HStack spacing={4} mb={3}>
+                                <Stat size="sm">
+                                  <StatLabel>Age</StatLabel>
+                                  <StatNumber>{plan.age} years</StatNumber>
+                                </Stat>
+                                <Stat size="sm">
+                                  <StatLabel>Weight</StatLabel>
+                                  <StatNumber>{plan.weight} kg</StatNumber>
+                                </Stat>
+                              </HStack>
+                            )}
+                            <Divider my={2} />
+                            <HStack spacing={4}>
+                              <Stat size="sm">
+                                <StatLabel>Daily Calories</StatLabel>
+                                <StatNumber>{getTotalCalories(plan)}</StatNumber>
+                                <StatHelpText>kcal per day</StatHelpText>
+                              </Stat>
+                              <Stat size="sm">
+                                <StatLabel>Duration</StatLabel>
+                                <StatNumber>7 Days</StatNumber>
+                              </Stat>
+                            </HStack>
+                          </CardBody>
+                          <CardFooter pt={0}>
+                            <Button
+                              as={RouterLink}
+                              to={`/diet-plan/${plan.id}`}
+                              colorScheme="teal"
+                              size="sm"
+                              width="full"
+                            >
+                              View Full Plan
+                            </Button>
+                          </CardFooter>
+                        </Card>
+                      ))}
+                    </SimpleGrid>
+                  </Box>
+                )}
+              </>
+            )}
+          </Box>
+        </Flex>
+      </Box>
+    </DietPlanProvider>
+  );
+};
+
+export default DietPlan;
